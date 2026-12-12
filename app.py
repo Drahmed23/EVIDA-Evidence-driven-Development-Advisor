@@ -8,6 +8,11 @@ from core.llm_client import GeminiAdvisorClient, run_consultation_turn
 from core.schema import ProjectState
 from core.state_store import DATA_DIR, export_roadmap_markdown, load_state, save_state
 from core.ui_branding import inject_evida_styles, render_compact_header
+from core.ui_branding import (
+    inject_evida_styles,
+    render_compact_header,
+    render_welcome_footer,
+)
 
 st.set_page_config(
     page_title="EVIDA — Evidence-driven Development Advisor",
@@ -323,7 +328,7 @@ with chat_col:
                 "You do not need to have all the information available to get started. "
                 "EVIDA will guide you through relevant questions as your consultation progresses."
             )
-
+            render_welcome_footer()
             if start_clicked:
                 if prompt_text.strip():
                     user_input = prompt_text.strip()
