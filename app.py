@@ -1,13 +1,12 @@
-import json
 import uuid
-from pathlib import Path
+from datetime import datetime, timezone
 
 import streamlit as st
 
 from core.engine import invalidate_downstream, route_modules
 from core.llm_client import GeminiAdvisorClient, run_consultation_turn
 from core.schema import ProjectState
-from core.state_store import DATA_DIR, export_roadmap_markdown, load_state, save_state
+from core.state_store import DATA_DIR, export_roadmap_markdown, load_state
 from core.ui_branding import (
     inject_evida_styles,
     render_compact_header,
@@ -99,35 +98,61 @@ SUMMARY_PHRASES = (
 )
 
 
-# ---------- Local Chat Transcript Persistence ----------
+# ---------- Session-Only Project & Chat Storage (No Server Disk Writes) ----------
 
-def _chat_path(project_id: str) -> Path:
-    return DATA_DIR / f"{project_id}_chat.json"
+def _ensure_session_stores() -> None:
+    if "session_projects" not in st.session_state:
+        st.session_state.session_projects = {}
+    if "session_chats" not in st.session_state:
+        st.session_state.session_chats = {}
+
+
+def _create_blank_state(project_id: str) -> ProjectState:
+    """Create a clean in-memory ProjectState without reading or writing disk."""
+    try:
+        new_state = ProjectState.model_validate({"project": {"id": project_id}})
+    except Exception:
+        temp_id = f"__tmp_{uuid.uuid4().hex}"
+        new_state = load_state(temp_id)
+        new_state.project.id = project_id
+        tmp_file = DATA_DIR / f"{temp_id}.json"
+        if tmp_file.exists():
+            tmp_file.unlink(missing_ok=True)
+    if not new_state.session.active_modules:
+        new_state.session.active_modules = route_modules(new_state)
+    return new_state
+
+
+def save_session_state(state: ProjectState, summary: str) -> None:
+    """Update revision/audit history and store strictly in this browser session."""
+    _ensure_session_stores()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    state.session.revision += 1
+    state.session.updated_at = now_iso
+    state.history.append(
+        {
+            "revision": state.session.revision,
+            "timestamp": now_iso,
+            "event": "state_saved",
+            "summary": summary,
+        }
+    )
+    st.session_state.session_projects[state.project.id] = state
 
 
 def load_chat_history(project_id: str) -> list[dict]:
-    path = _chat_path(project_id)
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    _ensure_session_stores()
+    return list(st.session_state.session_chats.get(project_id, []))
 
 
 def save_chat_history(project_id: str, messages: list[dict]) -> None:
-    _chat_path(project_id).write_text(
-        json.dumps(messages, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    _ensure_session_stores()
+    st.session_state.session_chats[project_id] = list(messages)
 
 
 def list_projects() -> list[str]:
-    DATA_DIR.mkdir(exist_ok=True)
-    return [
-        p.stem
-        for p in sorted(DATA_DIR.glob("*.json"))
-        if not p.stem.endswith("_chat")
-    ]
+    _ensure_session_stores()
+    return list(st.session_state.session_projects.keys())
 
 
 def _new_blank_project_id() -> str:
@@ -163,15 +188,23 @@ def get_client() -> GeminiAdvisorClient:
 
 
 def switch_project(project_id: str) -> None:
+    _ensure_session_stores()
+    if project_id not in st.session_state.session_projects:
+        st.session_state.session_projects[project_id] = _create_blank_state(project_id)
+    if project_id not in st.session_state.session_chats:
+        st.session_state.session_chats[project_id] = []
+
     st.session_state.project_id = project_id
-    st.session_state.state = load_state(project_id)
+    st.session_state.state = st.session_state.session_projects[project_id]
     st.session_state.messages = load_chat_history(project_id)
     st.session_state.pop("welcome_prompt_input", None)
     st.session_state.show_tb_example = False
     _reset_status_widget_keys()
 
 
-# ---------- Initialize Session State (Start Blank) ----------
+# ---------- Initialize Session State (Fresh Blank Workspace Per Visit) ----------
+
+_ensure_session_stores()
 
 if "project_id" not in st.session_state:
     switch_project(_new_blank_project_id())
@@ -189,12 +222,16 @@ with st.sidebar:
     st.caption("Evidence-driven Development Advisor • Human-in-the-loop")
 
     st.subheader("Project Workspace")
+    st.caption(
+        "Session-only workspace: projects stay active while this tab is open "
+        "and clear automatically when closed. Export below to keep a copy."
+    )
     existing_projects = list_projects()
     if st.session_state.project_id not in existing_projects:
         existing_projects.insert(0, st.session_state.project_id)
 
     selected_id = st.selectbox(
-        "Load existing project",
+        "Session projects",
         options=existing_projects,
         index=existing_projects.index(st.session_state.project_id),
     )
@@ -208,7 +245,7 @@ with st.sidebar:
             clean_id = "".join(c if c.isalnum() or c in "_-" else "_" for c in new_id.strip())
             if clean_id:
                 switch_project(clean_id)
-                save_state(st.session_state.state, "Created new project")
+                save_session_state(st.session_state.state, "Created new project")
                 st.rerun()
 
     st.divider()
@@ -402,7 +439,7 @@ with chat_col:
                 if summary_mode
                 else f"Consultation turn: {user_input[:60]}"
             )
-            save_state(updated_state, log_label)
+            save_session_state(updated_state, log_label)
             st.session_state.state = updated_state
             st.session_state.show_tb_example = False
             _reset_status_widget_keys()
@@ -551,7 +588,7 @@ with roadmap_col:
                 state.session.active_modules = route_modules(
                     state, constraints_changed=(parsed_constraints != old_constraints)
                 )
-                save_state(state, "Manual edit of project context")
+                save_session_state(state, "Manual edit of project context")
                 st.success("Context saved and active research areas updated.")
                 st.rerun()
 
@@ -576,7 +613,9 @@ with roadmap_col:
                             state, {ev.id}, f"User marked {ev.id} superseded in UI"
                         )
                         state.session.active_modules = route_modules(state, changed_ids={ev.id})
-                        save_state(state, f"Manually superseded {ev.id} (flagged: {flagged})")
+                        save_session_state(
+                            state, f"Manually superseded {ev.id} (flagged: {flagged})"
+                        )
                         _reset_status_widget_keys()
                         st.rerun()
 
@@ -602,7 +641,9 @@ with roadmap_col:
                             state, {asm.id}, f"User invalidated {asm.id} in UI"
                         )
                         state.session.active_modules = route_modules(state, changed_ids={asm.id})
-                        save_state(state, f"Manually invalidated {asm.id} (flagged: {flagged})")
+                        save_session_state(
+                            state, f"Manually invalidated {asm.id} (flagged: {flagged})"
+                        )
                         _reset_status_widget_keys()
                         st.rerun()
 
@@ -629,7 +670,7 @@ with roadmap_col:
                 )
                 if new_status != gap.status:
                     gap.status = new_status
-                    save_state(state, f"Updated {gap.id} status to {new_status}")
+                    save_session_state(state, f"Updated {gap.id} status to {new_status}")
                     st.rerun()
 
         st.divider()
@@ -657,7 +698,7 @@ with roadmap_col:
                 )
                 if new_act_status != act.status:
                     act.status = new_act_status
-                    save_state(state, f"Updated {act.id} status to {new_act_status}")
+                    save_session_state(state, f"Updated {act.id} status to {new_act_status}")
                     st.rerun()
 
     # --- Tab 4: Decisions (Human Confirmation Gate) ---
@@ -683,15 +724,15 @@ with roadmap_col:
                 b1, b2, b3 = st.columns(3)
                 if b1.button("Confirm", key=f"conf_{dec.id}", use_container_width=True):
                     dec.human_status = "confirmed"
-                    save_state(state, f"Human confirmed {dec.id}")
+                    save_session_state(state, f"Human confirmed {dec.id}")
                     st.rerun()
                 if b2.button("Needs Review", key=f"rev_{dec.id}", use_container_width=True):
                     dec.human_status = "needs_review"
-                    save_state(state, f"Marked {dec.id} needs_review")
+                    save_session_state(state, f"Marked {dec.id} needs_review")
                     st.rerun()
                 if b3.button("Reject", key=f"rej_{dec.id}", use_container_width=True):
                     dec.human_status = "rejected"
-                    save_state(state, f"Human rejected {dec.id}")
+                    save_session_state(state, f"Human rejected {dec.id}")
                     st.rerun()
 
     # --- Tab 5: Immutable Revision History ---
