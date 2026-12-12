@@ -153,16 +153,18 @@ def render_welcome_top() -> None:
         '<div class="evida-subtitle" style="font-size:1.0rem;">Evidence-driven Development Advisor</div>'
         "</div>"
         "</div>"
-        '<div class="evida-welcome-h2">From scientific innovation to public health impact</div>'
-        '<p class="evida-welcome-p">'
-        "EVIDA supports researchers and public health stakeholders in identifying evidence gaps, "
-        "exploring research methodologies and developing adaptive research roadmaps throughout "
-        "intervention development."
+        '<p class="evida-welcome-p" style="margin-top:0.85rem;">'
+        "EVIDA helps you develop, evaluate and refine public health interventions "
+        "by identifying evidence gaps, recommending research methods and guiding "
+        "decision-making throughout the R&amp;D process."
         "</p>"
-        '<div class="evida-welcome-h3">Start your consultation</div>'
+        '<hr style="border:none; border-top:1px solid rgba(128, 155, 170, 0.25); margin:0.9rem 0;"/>'
+        '<div class="evida-welcome-h3" style="margin-top:0.2rem;">Start your consultation</div>'
         '<p class="evida-welcome-p" style="margin-bottom:0.65rem;">'
-        "Describe your intervention, public health objective, available evidence or a decision "
-        "you are currently facing. You can start at any stage of development."
+        "Describe the intervention you are developing or evaluating, the decision "
+        "you are facing and any available evidence or constraints. You can start at "
+        "any stage of development and update your project as new information becomes "
+        "available."
         "</p>"
         "</div>"
     )

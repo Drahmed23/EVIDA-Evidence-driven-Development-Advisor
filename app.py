@@ -8,11 +8,11 @@ from core.engine import invalidate_downstream, route_modules
 from core.llm_client import GeminiAdvisorClient, run_consultation_turn
 from core.schema import ProjectState
 from core.state_store import DATA_DIR, export_roadmap_markdown, load_state, save_state
-from core.ui_branding import inject_evida_styles, render_compact_header
 from core.ui_branding import (
     inject_evida_styles,
     render_compact_header,
     render_welcome_footer,
+    render_welcome_top,
 )
 
 st.set_page_config(
@@ -166,12 +166,12 @@ def switch_project(project_id: str) -> None:
     st.session_state.project_id = project_id
     st.session_state.state = load_state(project_id)
     st.session_state.messages = load_chat_history(project_id)
-    st.session_state.welcome_prompt_input = ""
+    st.session_state.pop("welcome_prompt_input", None)
     st.session_state.show_tb_example = False
     _reset_status_widget_keys()
 
 
-# ---------- Initialize Session State ----------
+# ---------- Initialize Session State (Start Blank) ----------
 
 if "project_id" not in st.session_state:
     switch_project(_new_blank_project_id())
@@ -257,22 +257,7 @@ with chat_col:
 
     if not st.session_state.messages:
         with st.container(border=True):
-            st.markdown("## EVIDA")
-            st.caption("Evidence-driven Development Advisor")
-            st.markdown(
-                "EVIDA helps you develop, evaluate and refine public health interventions "
-                "by identifying evidence gaps, recommending research methods and guiding "
-                "decision-making throughout the R&D process."
-            )
-
-            st.divider()
-            st.markdown("### Start your consultation")
-            st.markdown(
-                "Describe the intervention you are developing or evaluating, the decision "
-                "you are facing and any available evidence or constraints. You can start at "
-                "any stage of development and update your project as new information becomes "
-                "available."
-            )
+            render_welcome_top()
             st.info(
                 "An intervention may be a drug, vaccine, diagnostic tool, digital health "
                 "solution, prevention strategy, health programme or policy."
@@ -332,6 +317,7 @@ with chat_col:
                 "EVIDA will guide you through relevant questions as your consultation progresses."
             )
             render_welcome_footer()
+
             if start_clicked:
                 if prompt_text.strip():
                     user_input = prompt_text.strip()
