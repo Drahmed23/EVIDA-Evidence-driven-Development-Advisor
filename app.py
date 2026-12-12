@@ -410,7 +410,6 @@ with chat_col:
             )
             save_state(updated_state, log_label)
             st.session_state.state = updated_state
-            st.session_state.welcome_prompt_input = ""
             st.session_state.show_tb_example = False
             _reset_status_widget_keys()
             st.session_state.messages.append(
