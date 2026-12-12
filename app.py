@@ -1,4 +1,5 @@
 import json
+import uuid
 from pathlib import Path
 
 import streamlit as st
@@ -122,12 +123,15 @@ def save_chat_history(project_id: str, messages: list[dict]) -> None:
 
 def list_projects() -> list[str]:
     DATA_DIR.mkdir(exist_ok=True)
-    ids = [
+    return [
         p.stem
         for p in sorted(DATA_DIR.glob("*.json"))
         if not p.stem.endswith("_chat")
     ]
-    return ids or ["new_project"]
+
+
+def _new_blank_project_id() -> str:
+    return f"consultation_{uuid.uuid4().hex[:6]}"
 
 
 def _reset_status_widget_keys() -> None:
@@ -170,8 +174,7 @@ def switch_project(project_id: str) -> None:
 # ---------- Initialize Session State ----------
 
 if "project_id" not in st.session_state:
-    initial_id = list_projects()[0]
-    switch_project(initial_id)
+    switch_project(_new_blank_project_id())
 
 if "show_tb_example" not in st.session_state:
     st.session_state.show_tb_example = False
@@ -188,7 +191,7 @@ with st.sidebar:
     st.subheader("Project Workspace")
     existing_projects = list_projects()
     if st.session_state.project_id not in existing_projects:
-        existing_projects.append(st.session_state.project_id)
+        existing_projects.insert(0, st.session_state.project_id)
 
     selected_id = st.selectbox(
         "Load existing project",
