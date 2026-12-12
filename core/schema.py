@@ -83,7 +83,7 @@ class SessionMeta(BaseModel):
     revision: int = 1
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     model_version: str = "unconfigured"
-    prompt_version: str = "v1.0"
+    prompt_version: str = "v1.1"
 
 
 class ProjectState(BaseModel):
