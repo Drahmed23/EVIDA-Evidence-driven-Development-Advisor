@@ -1,4 +1,4 @@
-# Public Health R&D Advisor
+# EVIDA: An Expert-Informed AI Advisory Framework for Evidence-Driven Public Health Intervention Development
 
 An expert-informed, human-in-the-loop consultation system that helps public health researchers, product developers, and policy teams translate early intervention concepts and incomplete evidence into structured, decision-relevant R&D roadmaps.
 
